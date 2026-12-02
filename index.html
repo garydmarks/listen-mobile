@@ -189,8 +189,29 @@
      style as the Backup buttons, so every "secondary" action on this screen looks alike. */
   .add-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
   .add-row .btn-secondary { padding: 0 8px; }
-  .pc-btn { width: 100%; margin-top: 12px; }
   .pc-hint { margin: 8px 0 0; text-align: center; }
+
+  /* ---------- P11c: audio (MP3s saved in the app) ---------- */
+  /* Home: the "Now playing" bar, a full-width card that reopens the player */
+  .now-bar {
+    display: grid; gap: 2px; width: 100%; margin-top: 16px; padding: 12px 16px; text-align: left;
+    border: 2px solid var(--accent); border-radius: 14px; background: var(--surface); min-height: 56px;
+  }
+  .now-label { font-size: 14px; font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: .06em; }
+  .now-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #audioMeter { margin-top: 12px; }
+  /* Player screen: everything big and centered. Buttons 72 px and 96 px (the reader's are 48 / 64). */
+  .player { display: grid; gap: 20px; padding-top: 32px; max-width: 520px; margin: 0 auto; }
+  .player-title { font-size: 26px; font-weight: 700; margin: 0; text-align: center; overflow-wrap: anywhere; }
+  .player-seek { width: 100%; height: 44px; margin: 0; accent-color: var(--accent); }
+  .player-times { display: flex; justify-content: space-between; font-size: 18px; color: var(--muted); margin-top: -12px; }
+  .player-row { display: flex; align-items: center; justify-content: center; gap: 28px; margin-top: 8px; }
+  .round.player-skip { position: relative; width: 72px; height: 72px; }
+  .round.player-skip svg { width: 40px; height: 40px; }
+  .skip-num { position: absolute; font-size: 16px; font-weight: 700; }
+  .round.big.player-play { width: 96px; height: 96px; }
+  .round.big.player-play svg { width: 44px; height: 44px; }
+  @media (max-width: 360px) { .player-row { gap: 16px; } }
 
   /* Restore pick list: one row per document in the backup, each with a tick box */
   /* minmax(0, 1fr): a long title is cut with "…" instead of pushing the row off the screen */
@@ -514,18 +535,25 @@
   <button id="pasteBtn" class="btn-primary" type="button">
     Read copied text
   </button>
-  <!-- Two other ways to add a document: type or paste into a box, or open a saved file -->
+  <!-- Two other ways to add something: type or paste into a box, or open a file.
+       P11c (Gary, 2026-12-01): ONE "Open a file" button replaced "Add from a file" and "Get from PC".
+       The file itself decides what happens (openFiles): a PDF, Word or text file is added, a file
+       from ReadToMe (Send to phone) or a backup opens its pick list, an MP3 is saved and played. -->
   <div class="add-row">
     <button id="manualToggle" class="btn-secondary" type="button">Type or paste</button>
-    <button id="addFileBtn" class="btn-secondary" type="button">Add from a file</button>
+    <button id="openFileBtn" class="btn-secondary" type="button">Open a file</button>
   </div>
-  <!-- P10: documents sent from the PC (ReadToMe > Send to phone) arrive as small files in OneDrive.
+  <!-- P10: documents sent from the PC arrive as small files in OneDrive.
        The hint shows until the first time something comes in this way. -->
-  <button id="pcBtn" class="btn-secondary pc-btn" type="button">Get from PC</button>
-  <p id="pcHint" class="hint pc-hint" hidden>Pick files in OneDrive &gt; ListenMobile Inbox.</p>
-  <input id="pcFile" type="file" multiple accept=".json,application/json" hidden>
-  <!-- No hint line under these (v6.1): the file picker itself greys out files the app can't open -->
-  <input id="addFile" type="file" accept=".pdf,.docx,.txt,.md,.text,application/pdf,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+  <p id="pcHint" class="hint pc-hint" hidden>From the PC: pick files in OneDrive &gt; ListenMobile Inbox.</p>
+  <!-- No hint line for file kinds (v6.1): the file picker itself greys out files the app can't open -->
+  <input id="openFile" type="file" multiple accept=".pdf,.docx,.txt,.md,.text,.json,.mp3,.m4a,application/pdf,text/plain,text/markdown,application/json,audio/mpeg,audio/mp4,audio/x-m4a,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+
+  <!-- P11c: "Now playing" bar. Shows on the home screen while an MP3 is loaded; a tap reopens the player. -->
+  <button id="nowBar" class="now-bar" type="button" hidden>
+    <span class="now-label">Now playing</span>
+    <span id="nowTitle" class="now-title"></span>
+  </button>
 
   <!-- What to do after a refused paste (v6.9). In the page, below the buttons, so it covers nothing. -->
   <p id="pasteMsg" class="paste-msg" role="status" hidden></p>
@@ -549,6 +577,14 @@
   <div id="listLinks" class="list-links">
     <button id="trashLink" class="link-btn" type="button" hidden>Recently deleted</button>
     <button id="deleteAll" class="link-btn danger-link" type="button" aria-label="Delete all documents" hidden>Delete all</button>
+  </div>
+
+  <!-- P11c: MP3s saved inside the app (the phone's larger storage, not the 5 MB above).
+       Shown only when there is at least one. Tap a row to play; the trash button deletes it. -->
+  <div id="audioSection" hidden>
+    <h2 class="section-label">Audio</h2>
+    <ul id="audioList" class="doc-list"></ul>
+    <p id="audioMeter" class="hint"></p>
   </div>
 
   <!-- Backup: one file with every document, highlight and note (save it to Files or OneDrive) -->
@@ -776,6 +812,39 @@
   </div>
 </div>
 
+<!-- ===================== Audio player (P11c) ===================== -->
+<!-- The app's own big buttons, never the browser's built-in audio bar (Gary, 2026-12-01: too small).
+     Back 15 s / Forward 30 s (Gary's pick). The lock screen gets the same actions (mediaSession). -->
+<section id="audioView" class="view" hidden>
+  <div class="topbar">
+    <button id="audioBack" class="back" type="button" aria-label="Back to library">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>
+    <div class="topbar-title">Audio</div>
+  </div>
+  <div class="player">
+    <h1 id="audioTitle" class="player-title"></h1>
+    <input id="audioSeek" class="player-seek" type="range" min="0" max="0" step="1" value="0" aria-label="Position in the audio">
+    <div class="player-times"><span id="audioAt">0:00</span><span id="audioLeft">0:00 left</span></div>
+    <div class="player-row">
+      <button id="audioBack15" class="round player-skip" type="button" aria-label="Back 15 seconds">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg>
+        <span class="skip-num">15</span>
+      </button>
+      <button id="audioPlay" class="round big player-play" type="button" aria-label="Play">
+        <svg id="audioPlayIcon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+        <svg id="audioPauseIcon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" hidden><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
+      </button>
+      <button id="audioFwd30" class="round player-skip" type="button" aria-label="Forward 30 seconds">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4h-4"/></svg>
+        <span class="skip-num">30</span>
+      </button>
+    </div>
+  </div>
+  <!-- No "controls" attribute: the built-in bar never shows. -->
+  <audio id="audioEl" preload="auto"></audio>
+</section>
+
 <!-- ===================== Restore: pick which documents come back ===================== -->
 <div id="restoreWrap" class="sheet-wrap" hidden>
   <button id="restoreBackdrop" class="backdrop" type="button" aria-label="Cancel restore"></button>
@@ -837,7 +906,7 @@
 
   // The version shown at the bottom of Options. Change it with every update you publish, so a quick
   // look on the phone tells you whether the new version has arrived.
-  const APP_VERSION = '1.0';
+  const APP_VERSION = '1.1';
 
   // ---------- Small helpers (first, because the storage code below can show a message) ----------
   const $ = (id) => document.getElementById(id);
@@ -940,7 +1009,7 @@
   const savePrefs = () => { freshPrefs = false; return writeJSON(PREFS_KEY, prefs); };
 
   // ---------- Screen switching and dates ----------
-  const VIEWS = ['libraryView', 'readerView'];
+  const VIEWS = ['libraryView', 'readerView', 'audioView'];
   const currentView = () => VIEWS.find(id => !$(id).hidden);
   function show(viewId) {
     pasteNote(''); // a paste message belongs to that moment; it shouldn't be waiting on the home screen later
@@ -1108,6 +1177,7 @@
     showStorage();
     showLastBackup();
     showCopyOld();
+    renderAudio(); // P11c: the Audio list and the Now playing bar
   }
 
   // ---------- Recently Deleted (v6.4, Gary 2026-11-20) ----------
@@ -1487,7 +1557,7 @@
     const r = readBackup(text);
     return r.error === 'not-backup' ? { error: 'not-ours', added: 0 } : r;
   }
-  // Several files at once (Get from PC lets you pick many): read each, then one pick list for all.
+  // Several files at once (Open a file lets you pick many): read each, then one pick list for all.
   // Files that can't be used are counted, not fatal, unless none can be used.
   async function importFiles(files) {
     const results = [];
@@ -1501,7 +1571,7 @@
       const first = results[0] || { error: 'not-ours' };
       if (first.error === 'newer') toast('That backup was made by a newer ListenMobile. Open the app with internet to update it first.', 6000);
       else if (first.error === 'newer-pc') toast('That file was made by a newer ReadToMe. Open the app with internet to update it first.', 6000);
-      else toast('That file isn’t from ReadToMe or a ListenMobile backup. To add a PDF, Word or text file, use Add from a file.', 6000);
+      else toast('That file isn’t from ReadToMe or a ListenMobile backup. Open a PDF, Word, text or MP3 file instead.', 6000);
       return;
     }
     // Merge: a document in two picked files is offered once.
@@ -1793,12 +1863,12 @@
         const head = (await file.slice(0, 300).text());
         // The old app's backups count too (ListenMobile restores those, P9).
         toast(/"app"\s*:\s*"(listen-mobile|read-later)"/.test(head) ? 'That’s a backup file. Use Restore from a backup.' // old-app-import-ok
-          : 'That kind of file can’t be added. Use a PDF, Word (.docx) or text file.', 6000);
+          : 'That kind of file can’t be opened. Use a PDF, Word (.docx), text or MP3 file.', 6000);
         return;
       } else if (['txt', 'md', 'text'].includes(ext) || type.startsWith('text/')) {
         text = await file.text();
       } else {
-        toast('That kind of file can’t be added. Use a PDF, Word (.docx) or text file.', 6000); return;
+        toast('That kind of file can’t be opened. Use a PDF, Word (.docx), text or MP3 file.', 6000); return;
       }
     } catch (e) {
       if (!(e && e.userMessage)) console.warn('Add from a file:', e); // the real reason, for checking on a computer
@@ -1811,6 +1881,237 @@
       return;
     }
     addDoc(text, fileTitle(name));
+  }
+
+  // ---------- P11c: one "Open a file" button ----------
+  // The file decides (Gary, 2026-12-01: one button instead of Add from a file + Get from PC):
+  //   MP3 / M4A          -> saved in the app, player opens (addAudio)
+  //   .json              -> importFiles: a ReadToMe file opens the Get from PC list, a backup the Restore list
+  //   anything else      -> addFromFile: PDF, Word or text becomes a document (or a clear "can't" message)
+  const isAudioFile = (f) => /\.(mp3|m4a)$/i.test(f.name || '') || /^audio\//.test(f.type || '');
+  const isJsonFile = (f) => /\.json$/i.test(f.name || '') || f.type === 'application/json';
+  async function openFiles(files) {
+    const audio = files.filter(isAudioFile);
+    if (audio.length) {
+      // One sound at a time, and an audio file never mixes with documents in one pick.
+      const note = files.length > 1 ? 'Opened ' + fileTitle(audio[0].name || 'the audio')
+        + '. Open one audio file at a time, and documents on their own.' : '';
+      await addAudio(audio[0], note);
+      return;
+    }
+    const json = files.filter(isJsonFile);
+    for (const f of files.filter(f => !isJsonFile(f))) await addFromFile(f);
+    if (json.length) await importFiles(json);
+  }
+
+  // ---------- P11c: MP3s saved in the app ----------
+  // Stored in IndexedDB (the phone's larger storage for web apps), NOT localStorage: one MP3 is
+  // tens of MB and localStorage holds about 5 MB. Gary chose this (2026-12-01): he has many GB free,
+  // and the Files picker never reopens the last folder, so picking the MP3 each time would be a chore.
+  // One record per MP3: {id, title, size, added, type, blob}. id = file name + size, so the same
+  // file picked twice is saved once.
+  const AUDIO_DB = 'listenmobile-audio';
+  const AUDIO_STORE = 'files';
+  // Where each MP3 stopped, in seconds: {id: seconds}. Small, so it lives in localStorage.
+  const AUDIO_SPOTS_KEY = 'listenmobile.v1.audioSpots';
+  const SKIP_BACK = 15, SKIP_FWD = 30; // Gary's pick (podcast-app standard)
+  const SPOT_EVERY = 5;                // seconds of playing between spot saves
+  let audioDbP = null;
+  function audioDb() {
+    if (!audioDbP) {
+      audioDbP = new Promise((res, rej) => {
+        if (!window.indexedDB) { rej(new Error('no-indexeddb')); return; }
+        const rq = indexedDB.open(AUDIO_DB, 1);
+        rq.onupgradeneeded = () => rq.result.createObjectStore(AUDIO_STORE, { keyPath: 'id' });
+        rq.onsuccess = () => res(rq.result);
+        rq.onerror = () => rej(rq.error);
+      }).catch((e) => { audioDbP = null; throw e; }); // try again next time instead of failing forever
+    }
+    return audioDbP;
+  }
+  // Runs one request in its own transaction. Resolves with the request's result once it is saved.
+  function idb(mode, fn) {
+    return audioDb().then(db => new Promise((res, rej) => {
+      const tx = db.transaction(AUDIO_STORE, mode);
+      const rq = fn(tx.objectStore(AUDIO_STORE));
+      let out;
+      rq.onsuccess = () => { out = rq.result; };
+      tx.oncomplete = () => res(out);
+      tx.onerror = tx.onabort = () => rej(tx.error || rq.error);
+    }));
+  }
+  let audios = [];      // saved MP3s, newest first, without their sound: [{id, title, size, added}]
+  let audioCur = null;  // the MP3 in the player: {id, title}, or null
+  let audioUrl = '';    // its temporary address for the <audio> element
+  let audioSpotAt = 0;  // where the spot was last saved
+  let seekDragging = false;
+  let mediaActions = []; // lock-screen actions the phone accepted (shown to the tests)
+  const ael = () => $('audioEl');
+
+  function readSpots() {
+    try { return JSON.parse(localStorage.getItem(AUDIO_SPOTS_KEY)) || {}; } catch (e) { return {}; }
+  }
+  function saveSpot(id, sec) {
+    const s = readSpots();
+    if (sec > 0) s[id] = Math.floor(sec); else delete s[id];
+    try { localStorage.setItem(AUDIO_SPOTS_KEY, JSON.stringify(s)); } catch (e) { /* a lost spot is harmless */ }
+  }
+  async function loadAudios() {
+    try {
+      const all = await idb('readonly', s => s.getAll());
+      audios = (all || []).map(({ id, title, size, added }) => ({ id, title, size, added }))
+        .sort((a, b) => b.added - a.added);
+    } catch (e) { audios = []; }
+    renderAudio();
+  }
+  async function addAudio(file, note) {
+    const id = (file.name || 'audio') + '|' + file.size;
+    if (!audios.some(a => a.id === id)) {
+      try {
+        await idb('readwrite', s => s.put({ id, title: fileTitle(file.name || 'Audio'), size: file.size,
+          added: Date.now(), type: file.type || 'audio/mpeg', blob: file }));
+      } catch (e) {
+        console.warn('Save audio:', e); // the real reason, for checking on a computer
+        toast('Couldn’t save that audio on this phone. Is the phone’s storage full?', 6000);
+        return;
+      }
+      // Ask the phone to keep the app's storage even when space runs low (it may say no; harmless).
+      if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+      await loadAudios();
+    }
+    await openAudio(id, note);
+  }
+  async function openAudio(id, note) {
+    let rec = null;
+    try { rec = await idb('readonly', s => s.get(id)); } catch (e) { /* reported below */ }
+    if (!rec || !rec.blob) { toast('That audio couldn’t be opened. Open the MP3 again.', 6000); await loadAudios(); return; }
+    if (playing) stop(); // one sound at a time: the MP3 stops the reading voice
+    const a = ael();
+    if (!audioCur || audioCur.id !== id) {
+      if (audioCur) saveSpot(audioCur.id, a.currentTime);
+      a.pause();
+      if (audioUrl) URL.revokeObjectURL(audioUrl);
+      audioUrl = URL.createObjectURL(rec.blob);
+      audioCur = { id, title: rec.title };
+      const spot = readSpots()[id] || 0;
+      audioSpotAt = spot;
+      a.src = audioUrl;
+      if (spot) {
+        a.addEventListener('loadedmetadata', () => {
+          if (audioCur && audioCur.id === id) { a.currentTime = Math.min(spot, a.duration || spot); showAudioTime(); }
+        }, { once: true });
+      }
+      setMediaSession();
+    }
+    $('audioTitle').textContent = rec.title;
+    show('audioView');
+    showAudioTime();
+    setAudioIcon();
+    if (note) toast(note, 6000);
+  }
+  function audioPlay() {
+    if (!audioCur) return;
+    if (playing) stop();
+    ael().play().catch(() => toast('Tap Play again to start the audio.'));
+  }
+  function audioToggle() {
+    if (!audioCur) return;
+    if (ael().paused) audioPlay(); else ael().pause();
+  }
+  function audioSkip(sec) {
+    const a = ael();
+    if (!audioCur) return;
+    const end = isFinite(a.duration) ? a.duration : a.currentTime + Math.max(sec, 0);
+    a.currentTime = Math.max(0, Math.min(end, a.currentTime + sec));
+    saveSpot(audioCur.id, a.currentTime);
+    showAudioTime();
+  }
+  // "4:05", or "1:02:09" past an hour.
+  function fmtTime(sec) {
+    const s = Math.max(0, Math.floor(sec || 0));
+    const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+    return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0');
+  }
+  function showAudioTime() {
+    const a = ael();
+    const d = isFinite(a.duration) ? a.duration : 0;
+    $('audioSeek').max = String(Math.floor(d));
+    if (!seekDragging) $('audioSeek').value = String(Math.floor(a.currentTime));
+    $('audioAt').textContent = fmtTime(a.currentTime);
+    $('audioLeft').textContent = fmtTime(d - a.currentTime) + ' left';
+  }
+  function setAudioIcon() {
+    const p = ael().paused;
+    $('audioPlayIcon').hidden = !p;
+    $('audioPauseIcon').hidden = p;
+    $('audioPlay').setAttribute('aria-label', p ? 'Play' : 'Pause');
+  }
+  // Lock screen and Control Center: title, Play/Pause, back 15 s, forward 30 s, and dragging the bar.
+  function setMediaSession() {
+    if (!('mediaSession' in navigator) || !audioCur) return;
+    try { navigator.mediaSession.metadata = new MediaMetadata({ title: audioCur.title, artist: 'ReadToMe', album: 'ListenMobile' }); } catch (e) { /* older phone */ }
+    mediaActions = [];
+    const set = (k, f) => { try { navigator.mediaSession.setActionHandler(k, f); mediaActions.push(k); } catch (e) { /* not offered */ } };
+    set('play', audioPlay);
+    set('pause', () => ael().pause());
+    set('seekbackward', () => audioSkip(-SKIP_BACK));
+    set('seekforward', () => audioSkip(SKIP_FWD));
+    set('seekto', (d) => { if (d && isFinite(d.seekTime)) { ael().currentTime = d.seekTime; showAudioTime(); } });
+  }
+  function renderNowBar() {
+    $('nowBar').hidden = !audioCur;
+    if (audioCur) $('nowTitle').textContent = audioCur.title;
+  }
+  function renderAudio() {
+    const list = $('audioList');
+    list.textContent = '';
+    const spots = readSpots();
+    for (const r of audios) {
+      const li = document.createElement('li');
+      li.className = 'doc';
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'doc-open';
+      const title = document.createElement('div');
+      title.className = 'doc-title';
+      title.textContent = r.title;
+      const meta = document.createElement('div');
+      meta.className = 'doc-meta';
+      meta.textContent = fmtBytes(r.size || 0) + ' · saved ' + fmtDate(r.added)
+        + (spots[r.id] ? ' · stopped at ' + fmtTime(spots[r.id]) : '');
+      open.append(title, meta);
+      open.addEventListener('click', () => openAudio(r.id));
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'doc-del';
+      del.setAttribute('aria-label', 'Delete ' + r.title);
+      del.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>';
+      // Asks first: audio has no Recently Deleted (each one is tens of MB).
+      del.addEventListener('click', () => {
+        if (confirm('Delete “' + r.title + '” from ListenMobile? It can’t be brought back here.')) deleteAudio(r.id);
+      });
+      li.append(open, del);
+      list.appendChild(li);
+    }
+    $('audioSection').hidden = !audios.length;
+    const total = audios.reduce((n, r) => n + (r.size || 0), 0);
+    $('audioMeter').textContent = audios.length ? 'Audio uses ' + fmtBytes(total) + ' (the phone’s larger storage, not the 5 MB for documents).' : '';
+    renderNowBar();
+  }
+  async function deleteAudio(id) {
+    if (audioCur && audioCur.id === id) {
+      audioCur = null; // first, so the pause below doesn't save a spot
+      const a = ael();
+      a.pause();
+      a.removeAttribute('src');
+      a.load();
+      if (audioUrl) URL.revokeObjectURL(audioUrl);
+      audioUrl = '';
+    }
+    try { await idb('readwrite', s => s.delete(id)); } catch (e) { toast('Couldn’t delete that audio. Try again.'); return; }
+    saveSpot(id, 0);
+    await loadAudios();
+    toast('Audio deleted.');
   }
 
   // Pulls one file out of a zip (a .docx is a zip). Returns its text, or null if it isn't there.
@@ -2830,6 +3131,7 @@
   function play() {
     if (!synth) { toast('This browser can’t read aloud. Try Safari on your iPhone.'); return; }
     if (!cur) return;
+    if (!$('audioEl').paused) $('audioEl').pause(); // P11c: one sound at a time, the voice stops the MP3
     if (cur.pos >= sents.length) cur.pos = 0;
     playing = true;
     setPlayIcon();
@@ -3554,19 +3856,38 @@
   $('autoNext').addEventListener('change', (e) => { prefs.autoNext = e.target.checked; savePrefs(); });
   $('restoreCancel').addEventListener('click', closeRestorePick);
   $('restoreBackdrop').addEventListener('click', closeRestorePick);
-  $('pcBtn').addEventListener('click', () => $('pcFile').click());
-  $('pcFile').addEventListener('change', async (e) => {
+  // P11c: the one "Open a file" button (several files may be picked at once).
+  $('openFileBtn').addEventListener('click', () => $('openFile').click());
+  $('openFile').addEventListener('change', async (e) => {
     const files = e.target.files ? [...e.target.files] : [];
     e.target.value = ''; // so picking the same files again still counts as a change
-    if (files.length) await importFiles(files);
+    if (files.length) await openFiles(files);
   });
   showPcHint();
-  $('addFileBtn').addEventListener('click', () => $('addFile').click());
-  $('addFile').addEventListener('change', async (e) => {
-    const file = e.target.files && e.target.files[0];
-    e.target.value = ''; // so picking the same file again still counts as a change
-    if (file) await addFromFile(file);
+
+  // P11c: audio player
+  $('audioBack').addEventListener('click', () => { renderLibrary(); show('libraryView'); }); // the MP3 keeps playing
+  $('nowBar').addEventListener('click', () => { if (audioCur) openAudio(audioCur.id); });
+  $('audioPlay').addEventListener('click', audioToggle);
+  $('audioBack15').addEventListener('click', () => audioSkip(-SKIP_BACK));
+  $('audioFwd30').addEventListener('click', () => audioSkip(SKIP_FWD));
+  $('audioSeek').addEventListener('input', (e) => { seekDragging = true; $('audioAt').textContent = fmtTime(+e.target.value); });
+  $('audioSeek').addEventListener('change', (e) => {
+    seekDragging = false;
+    ael().currentTime = +e.target.value;
+    if (audioCur) saveSpot(audioCur.id, +e.target.value);
+    showAudioTime();
   });
+  ael().addEventListener('timeupdate', () => {
+    showAudioTime();
+    const t = ael().currentTime;
+    if (audioCur && !ael().paused && Math.abs(t - audioSpotAt) >= SPOT_EVERY) { audioSpotAt = t; saveSpot(audioCur.id, t); }
+  });
+  ael().addEventListener('loadedmetadata', showAudioTime);
+  ael().addEventListener('play', setAudioIcon);
+  ael().addEventListener('pause', () => { setAudioIcon(); if (audioCur) saveSpot(audioCur.id, ael().currentTime); });
+  // At the end the spot is cleared, so the next open starts from the beginning. ("pause" fires just before "ended".)
+  ael().addEventListener('ended', () => { setAudioIcon(); if (audioCur) saveSpot(audioCur.id, 0); });
 
   $('readerBack').addEventListener('click', () => { stop(); closeFind(); answerNumber(null); cur = null; renderLibrary(); show('libraryView'); });
 
@@ -3748,7 +4069,10 @@
   }
 
   // Save your spot if the app is closed mid-sentence.
-  window.addEventListener('pagehide', () => { if (cur) savePos(); });
+  window.addEventListener('pagehide', () => {
+    if (cur) savePos();
+    if (audioCur) saveSpot(audioCur.id, ael().currentTime); // P11c
+  });
   // Turning the phone (v7.1): if the screen was following the sentence being read, bring that sentence
   // back to the middle once the new layout settles (before, the page kept its old scroll distance, the
   // re-wrapped text slid away, and you had to tap "Back to reading spot"; Gary, 2026-11-27).
@@ -3792,6 +4116,7 @@
   renderLibrary();
   if (docs.length) askToKeepData();
   offerCopyOnce();
+  loadAudios(); // P11c: the saved MP3s (IndexedDB answers a moment later)
 
   // Test handle (used when checking the app on a computer).
   window.RL = {
@@ -3810,7 +4135,12 @@
     addSkip, removeSkip, skips: () => (cur && cur.skips) || [], spoken, skipCounts: () => skipCounts,
     skipExact: () => (cur && cur.skipExact) || [],
     skipPainted: () => (canPaint && CSS.highlights.has('rl-skip')) ? [...CSS.highlights.get('rl-skip')].map(r => r.toString()) : null,
-    sents: () => sents.map(s => s.t)
+    sents: () => sents.map(s => s.t),
+    // P11c: audio. loadAudios() re-reads the saved list; audio() is the player's state right now.
+    openFiles, loadAudios, openAudio, deleteAudio, audioSkip, readSpots,
+    audios: () => audios.map(a => ({ ...a })),
+    audio: () => ({ id: audioCur && audioCur.id, title: audioCur && audioCur.title, paused: ael().paused,
+      at: ael().currentTime, duration: ael().duration, actions: mediaActions.slice(), controls: ael().controls })
   };
 })();
 </script>
