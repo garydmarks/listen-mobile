@@ -5,7 +5,7 @@
 // Strategy: try the internet first (so you always get the newest version of the app),
 // and fall back to the saved copy when you're offline or the internet takes over 3 seconds.
 
-const CACHE = 'listenmobile-v2'; // v2 = ListenMobile 1.1 (P11c: Open a file + audio player)
+const CACHE = 'listenmobile-v3'; // v3 = ListenMobile 1.2 (reading-spot pill + bottom bar fixes); v2 was 1.1 (P11c)
 // The PDF reader (pdfjs.*) is saved too, so Open a file opens PDFs with no internet.
 // It never sees your MP3s either: those live in the phone's IndexedDB storage (P11c).
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'pdfjs.min.js', 'pdfjs.worker.min.js'];
